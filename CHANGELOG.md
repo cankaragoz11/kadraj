@@ -4,6 +4,8 @@ All notable changes to Kadraj are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
 ### Added
 - **Slow Wi-Fi:** the phone page now sends a lighter picture when the network can't keep up, instead of stuttering, and goes back to full quality on its own.
 - **Battery warning** on the phone page at 20% and below (Android browsers; iPhone doesn't share the level).
@@ -41,5 +43,6 @@ First public release.
 - Camera frames pass through memory only the user, SYSTEM and the camera service can open.
 - The elevated camera setup runs system tools by full path.
 
+[1.2.0]: https://github.com/cankaragoz11/kadraj/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/cankaragoz11/kadraj/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cankaragoz11/kadraj/releases/tag/v1.0.0
