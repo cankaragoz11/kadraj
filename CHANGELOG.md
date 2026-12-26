@@ -4,6 +4,10 @@ All notable changes to Kadraj are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Slow Wi-Fi:** the phone page now sends a lighter picture when the network can't keep up, instead of stuttering, and goes back to full quality on its own.
+- **Battery warning** on the phone page at 20% and below (Android browsers; iPhone doesn't share the level).
+
 ## [1.1.0] - 2026-12-23
 
 ### Added

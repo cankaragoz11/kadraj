@@ -24,7 +24,10 @@
   .pill { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: 12px;
     display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
     background: rgba(0,0,0,.6); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    font-size: 13px; font-variant-numeric: tabular-nums; }
+    font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .notice { position: absolute; top: calc(env(safe-area-inset-top) + 54px); left: 12px; right: 12px;
+    width: fit-content; max-width: calc(100% - 24px); padding: 8px 12px; border-radius: 12px;
+    background: #fff4d6; color: #1a1a1a; font-size: 14px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .pill[data-state="live"] .dot { background: var(--live); }
   .pill[data-state="error"] .dot { background: var(--accent); }
@@ -51,6 +54,7 @@
     <video id="video" playsinline muted autoplay></video>
     <div class="message" id="message"></div>
     <div class="pill" id="pill" data-state="idle" hidden><span class="dot"></span><span id="status"></span></div>
+    <div class="notice" id="battery" role="status" hidden></div>
   </div>
   <div class="bar">
     <button id="toggle"></button>
@@ -71,6 +75,7 @@
       badKey: ['Link expired', 'Scan the QR code in the Kadraj app again.'],
       replaced: ['Another device took over', 'Tap Start to switch back to this phone.'],
       connecting: 'Connecting to PC…', live: 'Live', reconnecting: 'Reconnecting…',
+      slow: 'slow Wi-Fi', battery: n => `Battery at ${n}%. Plug the phone in for a long call.`,
     },
     tr: {
       start: 'Başlat', stop: 'Durdur', flip: 'Çevir', torch: 'Işık',
@@ -81,6 +86,7 @@
       badKey: ['Bağlantı geçersiz', 'Kadraj uygulamasındaki QR kodu tekrar okut.'],
       replaced: ['Başka bir cihaz bağlandı', 'Bu telefona geri dönmek için Başlat\'a dokun.'],
       connecting: 'Bilgisayara bağlanıyor…', live: 'Canlı', reconnecting: 'Yeniden bağlanıyor…',
+      slow: 'Wi-Fi yavaş', battery: n => `Pil %${n}. Uzun görüşmede telefonu şarja tak.`,
     },
   };
   const t = TEXT[(navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en'];
@@ -93,6 +99,10 @@
   const key = new URLSearchParams(location.search).get('k');
   const QUALITIES = [{ label: '720p', w: 1280, h: 720, q: 0.8 }, { label: '1080p', w: 1920, h: 1080, q: 0.75 }];
   const MAX_BUFFERED = 512 * 1024; // skip frames instead of queueing when Wi-Fi is slow
+
+  // Slow Wi-Fi: compress frames more instead of dropping them, and go back up slowly once it recovers.
+  const MIN_EASE = 0.5;          // JPEG quality never drops below half of the chosen one
+  let ease = 1, skipped = 0, calmSeconds = 0;
 
   let running = false, facing = 'environment', quality = 0;
   let stream = null, ws = null, wakeLock = null, reconnectTimer = 0;
@@ -195,7 +205,8 @@
   }
   function onFrame() {
     scheduleFrame();
-    if (busy || !ws || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount > MAX_BUFFERED) return;
+    if (busy || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > MAX_BUFFERED) { skipped++; return; }
     const w = video.videoWidth, h = video.videoHeight;
     if (!w || !h) return;
     busy = true;
@@ -207,14 +218,26 @@
       ws.send(blob);
       framesSent++;
       bytesSent += blob.size;
-    }, 'image/jpeg', QUALITIES[quality].q);
+    }, 'image/jpeg', QUALITIES[quality].q * ease);
+  }
+
+  // Once a second: more than a fifth of the frames had to wait → lighter; five calm seconds → one step back.
+  function adapt() {
+    if (skipped > (framesSent + skipped) / 5) {
+      ease = Math.max(MIN_EASE, ease - 0.15);
+      calmSeconds = 0;
+    } else if (ease < 1 && ++calmSeconds >= 5) {
+      ease = Math.min(1, ease + 0.1);
+      calmSeconds = 0;
+    }
   }
 
   setInterval(() => {
     if (running && ws?.readyState === WebSocket.OPEN) {
-      setStatus(`${t.live} · ${framesSent} fps · ${(bytesSent / 1048576).toFixed(1)} MB/s`, 'live');
+      adapt();
+      setStatus(`${t.live} · ${framesSent} fps · ${(bytesSent / 1048576).toFixed(1)} MB/s${ease < 1 ? ' · ' + t.slow : ''}`, 'live');
     }
-    framesSent = 0; bytesSent = 0;
+    framesSent = 0; bytesSent = 0; skipped = 0;
   }, 1000);
 
   async function keepAwake() {
@@ -223,6 +246,19 @@
   document.addEventListener('visibilitychange', () => {
     if (running && document.visibilityState === 'visible') keepAwake();
   });
+
+  // Only Android browsers tell the battery level; elsewhere there is simply no warning.
+  let battery = null;
+  function showBattery() {
+    const low = running && battery && !battery.charging && battery.level <= 0.2;
+    $('battery').hidden = !low;
+    if (low) $('battery').textContent = t.battery(Math.round(battery.level * 100));
+  }
+  navigator.getBattery?.().then(b => {
+    battery = b;
+    b.onlevelchange = b.onchargingchange = showBattery;
+    showBattery();
+  }).catch(() => {});
 
   async function start() {
     toggleBtn.disabled = true;
@@ -234,6 +270,8 @@
       return;
     }
     running = true;
+    ease = 1; calmSeconds = 0;
+    showBattery();
     showMessage(null);
     toggleBtn.textContent = t.stop;
     toggleBtn.classList.add('running');
@@ -254,6 +292,7 @@
     wakeLock?.release().catch(() => {});
     wakeLock = null;
     pill.hidden = true;
+    showBattery();
     toggleBtn.textContent = t.start;
     toggleBtn.classList.remove('running');
     flipBtn.disabled = true;
