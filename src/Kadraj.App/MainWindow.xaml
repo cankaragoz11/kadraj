@@ -32,10 +32,13 @@
                 <Border x:Name="LiveBadge" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
                         Margin="16" Padding="10,5" CornerRadius="12" Background="#B3000000">
                     <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="8" Height="8" Fill="{StaticResource Live}" VerticalAlignment="Center" />
+                        <Ellipse x:Name="LiveDot" Width="8" Height="8" Fill="{StaticResource Live}" VerticalAlignment="Center" />
                         <TextBlock x:Name="LiveText" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
+
+                <ToggleButton x:Name="CurtainButton" Style="{StaticResource CurtainToggle}" Click="Curtain_Click"
+                              HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" />
             </Grid>
         </Border>
 
@@ -181,6 +184,11 @@
                         <TextBlock x:Name="ImageTitle" Style="{StaticResource SectionTitle}" />
                         <CheckBox x:Name="MirrorSwitch" Style="{StaticResource Switch}" Click="Image_Changed" />
                         <CheckBox x:Name="FillSwitch" Style="{StaticResource Switch}" Click="Image_Changed" />
+
+                        <TextBlock x:Name="CurtainTitle" Style="{StaticResource SectionTitle}" />
+                        <TextBox x:Name="CurtainBox" Style="{StaticResource Field}" MaxLength="60" TextChanged="CurtainText_Changed" />
+                        <CheckBox x:Name="HotkeysSwitch" Style="{StaticResource Switch}" Margin="0,6,0,4" Click="Hotkeys_Changed" />
+                        <TextBlock x:Name="HotkeysHint" Style="{StaticResource Label}" TextWrapping="Wrap" LineHeight="19" />
                     </StackPanel>
                 </ScrollViewer>
                 </Grid>

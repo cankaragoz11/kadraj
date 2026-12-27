@@ -30,6 +30,8 @@ public partial class MainWindow : Window
     EffectSettings _effects;
     bool _loadingEffects;
     LanAddress? _shownAddress;
+    Hotkeys? _hotkeys;
+    string _backgroundBeforeBlur = "none";
     readonly DispatcherTimer _confirmReset = new() { Interval = TimeSpan.FromSeconds(4) };
 
     public MainWindow()
@@ -44,6 +46,7 @@ public partial class MainWindow : Window
         if (_effects.Background != "none") _ = _segmenter.EnsureStartedAsync();
 
         _pump = new FramePump(Dispatcher, _compositor, _cameraOutput, ShowFrame);
+        ShowCurtainState();
         _server.FrameReceived += _pump.Submit;
         _server.PhoneChanged += phone => Dispatcher.BeginInvoke(() => ShowPhone(phone));
         _statsTimer.Tick += (_, _) => UpdateStats();
@@ -67,6 +70,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _effects.Save();
+            _hotkeys?.Dispose();
             _pump.Dispose();
             _segmenter.Dispose();
             _camera.Dispose();
@@ -131,6 +135,8 @@ public partial class MainWindow : Window
         LowLightSwitch.IsChecked = _effects.LowLight;
         MirrorSwitch.IsChecked = _effects.Mirror;
         FillSwitch.IsChecked = _effects.Fill;
+        CurtainBox.Text = _effects.CurtainText;
+        HotkeysSwitch.IsChecked = _effects.Hotkeys;
 
         _loadingEffects = false;
     }
@@ -184,9 +190,15 @@ public partial class MainWindow : Window
         }
 
         // Cancelled or failed: put the selection back on the frame actually in use.
+        SelectChip(FrameChips, _effects.Frame);
+    }
+
+    /// <summary>Moves the highlight without applying anything.</summary>
+    void SelectChip(Panel chips, string id)
+    {
         _loadingEffects = true;
-        foreach (var chip in FrameChips.Children.OfType<RadioButton>())
-            chip.IsChecked = (string)chip.Tag == _effects.Frame;
+        foreach (var chip in chips.Children.OfType<RadioButton>())
+            chip.IsChecked = (string)chip.Tag == id;
         _loadingEffects = false;
     }
 
@@ -219,10 +231,7 @@ public partial class MainWindow : Window
             }
         }
 
-        _loadingEffects = true;
-        foreach (var chip in BackgroundChips.Children.OfType<RadioButton>())
-            chip.IsChecked = (string)chip.Tag == _effects.Background;
-        _loadingEffects = false;
+        SelectChip(BackgroundChips, _effects.Background);
     }
 
     void Blur_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -303,6 +312,72 @@ public partial class MainWindow : Window
         });
     }
 
+    // Privacy curtain and shortcuts -------------------------------------------
+
+    void Curtain_Click(object sender, RoutedEventArgs e) => SetCurtain(CurtainButton.IsChecked == true);
+
+    void SetCurtain(bool closed)
+    {
+        _pump.Curtain = closed;
+        CurtainButton.IsChecked = closed;
+        ShowCurtainState();
+        if (!closed && _phone is null) ClearPreview();
+    }
+
+    void ShowCurtainState()
+    {
+        bool closed = _pump.Curtain;
+        CurtainButton.Content = closed ? L.T("Show me again", "Beni göster") : L.T("Hide me", "Beni gizle");
+        LiveText.Text = closed ? L.T("HIDDEN", "GİZLİ") : L.T("LIVE", "CANLI");
+        LiveDot.Fill = (Brush)FindResource(closed ? "Accent" : "Live");
+    }
+
+    void CurtainText_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingEffects || _compositor is null) return;
+        ApplyEffects(_effects with { CurtainText = CurtainBox.Text });
+    }
+
+    void Hotkeys_Changed(object sender, RoutedEventArgs e)
+    {
+        ApplyEffects(_effects with { Hotkeys = HotkeysSwitch.IsChecked == true });
+        SetUpHotkeys();
+    }
+
+    void SetUpHotkeys()
+    {
+        if (_hotkeys is null) return;
+        _hotkeys.Clear();
+        (int Key, string Name, Action Run)[] shortcuts =
+        [
+            (9, L.T("hide me / show me", "beni gizle / göster"), () => SetCurtain(!_pump.Curtain)),
+            (10, L.T("blurred background on / off", "arka plan bulanık / eski hâli"), ToggleBlur),
+            (11, L.T("next filter", "sonraki filtre"), NextFilter),
+        ];
+        var lines = shortcuts.Select(s =>
+        {
+            bool taken = _effects.Hotkeys && !_hotkeys.Add(s.Key, s.Run);
+            return $"Ctrl+Shift+F{s.Key}: {s.Name}" + (taken ? L.T(" (used by another program)", " (başka bir program kullanıyor)") : "");
+        });
+        HotkeysHint.Text = string.Join("\n", lines);
+        HotkeysHint.Opacity = _effects.Hotkeys ? 1 : 0.5;
+    }
+
+    void ToggleBlur()
+    {
+        bool on = _effects.Background != "blur";
+        if (on) _backgroundBeforeBlur = _effects.Background;
+        SetBackground(_effects with { Background = on ? "blur" : _backgroundBeforeBlur });
+        SelectChip(BackgroundChips, _effects.Background);
+    }
+
+    void NextFilter()
+    {
+        var ids = ColorFilter.Presets.Select(p => p.Id).ToList();
+        ApplyEffects(_effects with { Filter = ids[(ids.IndexOf(_effects.Filter) + 1) % ids.Count] });
+        SelectChip(FilterChips, _effects.Filter);
+    }
+
     void Tab_Checked(object sender, RoutedEventArgs e)
     {
         if (ConnectPanel is null || EffectsPanel is null) return; // fires during InitializeComponent
@@ -320,7 +395,6 @@ public partial class MainWindow : Window
             "Security warning in the browser? Advanced → Continue. The address is this PC; it asks only once.",
             "Telefonu bu bilgisayarla aynı Wi-Fi'a bağla, sağdaki QR kodu okut ve Başlat'a dokun.\n" +
             "Tarayıcı güvenlik uyarısı verirse Gelişmiş → Devam et. Adres bu bilgisayar; bir kez sorar.");
-        LiveText.Text = L.T("LIVE", "CANLI");
         ConnectTitle.Text = L.T("Connect a phone", "Telefon bağla");
         OtherAddressesLabel.Text = L.T("Not connecting? Try another address:", "Bağlanmıyor mu? Başka adres dene:");
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
@@ -354,6 +428,11 @@ public partial class MainWindow : Window
         ImageTitle.Text = L.T("Image", "Görüntü");
         MirrorSwitch.Content = L.T("Mirror", "Ayna görüntü");
         FillSwitch.Content = L.T("Fill the frame (crops edges)", "Kadrajı doldur (kenarları kırpar)");
+        CurtainTitle.Text = L.T("Privacy curtain", "Gizlilik perdesi");
+        CurtainButton.ToolTip = L.T("The others see a card instead of your camera. The camera stays on and your microphone isn't affected.",
+                                    "Karşı taraf kameran yerine bir yazı görür. Kamera açık kalır, mikrofonuna dokunmaz.");
+        CurtainBox.Tag = L.T("Text on the card: Be right back", "Perdedeki yazı: Birazdan döneceğim");
+        HotkeysSwitch.Content = L.T("Shortcuts, even during a meeting", "Kısayollar (görüşme sırasında da)");
     }
 
     void SetUpCamera()
@@ -514,6 +593,9 @@ public partial class MainWindow : Window
         DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref on, sizeof(int));
         int caption = 0x00121110; // COLORREF (BGR) of #101112, close to the window background
         DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR, Windows 11 */, ref caption, sizeof(int));
+
+        _hotkeys = new Hotkeys(System.Windows.Interop.HwndSource.FromHwnd(hwnd));
+        SetUpHotkeys();
     }
 
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -533,9 +615,7 @@ public partial class MainWindow : Window
         if (phone is null)
         {
             _statsTimer.Stop();
-            _bitmap = null;
-            PreviewImage.Source = null;
-            LiveBadge.Visibility = Visibility.Collapsed;
+            ClearPreview();
             DeviceValue.Text = ResolutionValue.Text = FpsValue.Text = "—";
             ShowProblem(L.T("Waiting for a phone", "Telefon bekleniyor"),
                         L.T("The phone disconnected. Tap Start on it again, or scan the QR code.",
@@ -549,9 +629,18 @@ public partial class MainWindow : Window
         _statsTimer.Start();
     }
 
+    void ClearPreview()
+    {
+        _bitmap = null;
+        PreviewImage.Source = null;
+        ResolutionValue.Text = "—";
+        LiveBadge.Visibility = Visibility.Collapsed;
+        WaitingPanel.Visibility = Visibility.Visible;
+    }
+
     void ShowFrame(VideoFrame frame)
     {
-        if (_phone is null) return; // late frame after a disconnect
+        if (_phone is null && !_pump.Curtain) return; // late frame after a disconnect
 
         if (_bitmap is null || _bitmap.PixelWidth != frame.Width || _bitmap.PixelHeight != frame.Height)
         {
