@@ -230,7 +230,7 @@ public static class OverlayRenderer
         }
     }
 
-    static Color ParseColor(string value)
+    internal static Color ParseColor(string value)
     {
         try { return (Color)ColorConverter.ConvertFromString(value); }
         catch (FormatException) { return Color.FromRgb(0xFF, 0x5A, 0x36); }

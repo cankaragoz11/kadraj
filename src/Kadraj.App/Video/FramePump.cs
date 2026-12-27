@@ -24,6 +24,13 @@ public sealed class VideoFrame
     }
 }
 
+/// <summary>Where finished frames go: the virtual camera, or a stand-in under test.</summary>
+public interface IFrameOutput
+{
+    (int Width, int Height)? RequestedSize { get; }
+    void Write(VideoFrame frame);
+}
+
 /// <summary>
 /// Decodes incoming JPEGs on a dedicated thread, composes effects at the output size, and sends
 /// the result to the virtual camera and (when the UI is free) the preview. Always works on the
@@ -35,20 +42,23 @@ public sealed class FramePump : IDisposable
     /// <summary>Output size while no app is using the camera (the preview still needs one).</summary>
     const int DefaultWidth = 1280, DefaultHeight = 720;
     const int MaxInputSide = 4096; // phones send 1080p at most
+    const int CurtainIntervalMs = 66;
 
     readonly Dispatcher _ui;
     readonly Compositor _compositor;
-    readonly SharedFrameWriter _output;
+    readonly IFrameOutput _output;
     readonly Action<VideoFrame> _show;
     readonly AutoResetEvent _frameArrived = new(false);
     readonly ManualResetEventSlim _uiIdle = new(true);
     byte[]? _pending;
+    readonly CurtainCard _card = new();
+    volatile bool _curtain;
     volatile bool _disposed;
     int _received;
     int _shown;
 
     /// <param name="show">Runs on the UI thread with the composed frame; copy it before returning.</param>
-    public FramePump(Dispatcher ui, Compositor compositor, SharedFrameWriter output, Action<VideoFrame> show)
+    public FramePump(Dispatcher ui, Compositor compositor, IFrameOutput output, Action<VideoFrame> show)
     {
         _ui = ui;
         _compositor = compositor;
@@ -58,6 +68,20 @@ public sealed class FramePump : IDisposable
         var thread = new Thread(Run) { IsBackground = true, Name = "Kadraj frame pipeline" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+    }
+
+    /// <summary>
+    /// While true, a card goes out instead of the camera. It doesn't depend on the phone: the card
+    /// appears at once and stays even if the phone goes quiet or disconnects.
+    /// </summary>
+    public bool Curtain
+    {
+        get => _curtain;
+        set
+        {
+            _curtain = value;
+            _frameArrived.Set();
+        }
     }
 
     public void Submit(byte[] jpeg)
@@ -75,18 +99,27 @@ public sealed class FramePump : IDisposable
     {
         while (true)
         {
-            _frameArrived.WaitOne();
+            _frameArrived.WaitOne(_curtain ? CurtainIntervalMs : Timeout.Infinite);
             if (_disposed) return;
 
             var jpeg = Interlocked.Exchange(ref _pending, null);
-            if (jpeg is null || Decode(jpeg) is not { } source) continue;
-
             var (width, height) = _output.RequestedSize ?? (DefaultWidth, DefaultHeight);
-            var frame = _compositor.Compose(source, width, height);
+            bool curtain = _curtain;
+            VideoFrame frame;
+            if (curtain)
+            {
+                frame = _card.Get(_compositor.Settings, width, height);
+            }
+            else
+            {
+                if (jpeg is null || Decode(jpeg) is not { } source) continue;
+                frame = _compositor.Compose(source, width, height);
+                if (_curtain) continue; // closed while this one was being composed: it must not go out
+            }
             _output.Write(frame);
 
-            if (!_uiIdle.IsSet) continue; // the UI is still drawing the previous preview frame
-            _compositor.Flip();           // the UI keeps this buffer; compose the next one elsewhere
+            if (!_uiIdle.IsSet) continue;     // the UI is still drawing the previous preview frame
+            if (!curtain) _compositor.Flip(); // the UI keeps this buffer; compose the next one elsewhere
             _uiIdle.Reset();
             _ui.BeginInvoke(() =>
             {

@@ -24,6 +24,9 @@ public sealed record EffectSettings
     public double BlurStrength { get; init; } = 0.6;    // 0..1
     public string? BackgroundImagePath { get; init; }
 
+    public string CurtainText { get; init; } = ""; // empty: "Be right back" in the app's language
+    public bool Hotkeys { get; init; } = true;
+
     public bool Mirror { get; init; }
     public bool Fill { get; init; } = true; // crop to fill the frame instead of adding black bars
 

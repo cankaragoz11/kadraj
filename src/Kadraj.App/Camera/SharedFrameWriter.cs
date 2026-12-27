@@ -11,7 +11,7 @@ namespace Kadraj.Camera;
 /// SYSTEM and LocalService (Frame Server's account): other users and sandboxed processes can
 /// neither watch the camera feed nor inject frames. Layout mirrors src/Kadraj.Camera/Shared.h.
 /// </summary>
-public sealed unsafe partial class SharedFrameWriter : IDisposable
+public sealed unsafe partial class SharedFrameWriter : IFrameOutput, IDisposable
 {
     const string Name = @"Local\KadrajCameraFrames";
     const uint Magic = 0x4A52444B;
