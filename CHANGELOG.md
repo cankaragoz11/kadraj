@@ -4,6 +4,10 @@ All notable changes to Kadraj are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+### Added
+- **Privacy curtain:** press **Hide me** and the others see a "Be right back" card instead of your camera, until you press again. You can write your own text. The card doesn't depend on the phone, so it stays even if the phone disconnects. It hides the picture only, not the microphone.
+- **Shortcuts that work during a meeting:** Ctrl+Shift+F9 hides or shows you, Ctrl+Shift+F10 turns the blurred background on or off, Ctrl+Shift+F11 goes to the next filter. They can be switched off, and Kadraj says so when another program already uses one.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added

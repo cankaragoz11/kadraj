@@ -45,6 +45,7 @@ Telefonunun kamerası dizüstü bilgisayarınkinden çok daha iyi. Kadraj onu bi
 | Ön / arka kamera, 720p ya da 1080p | Robust Video Matting ekran kartında, kare başına yaklaşık 15 ms | Parlaklık, kontrast, doygunluk ve karanlıkta otomatik aydınlatma |
 | Flaşı olan telefonlarda ışık düğmesi | Uygun ekran kartı yoksa işlemcide çalışır | **Çerçeveler:** Zarif, Polaroid, Film, Neon, Vizör ya da kendi PNG'n |
 | Yayın sırasında telefon ekranı kapanmaz | Saç kenarlarında renk temizleme | **İsim etiketi** (ad + unvan), ayna, doldur/sığdır |
+| **Beni gizle:** kameran yerine "Birazdan döneceğim" yazısı | Ctrl+Shift+F10 görüşme sırasında bulanıklığı açar, kapatır | Ctrl+Shift+F9 seni gizler, Ctrl+Shift+F11 filtreyi değiştirir |
 
 <p align="center">
   <img src="docs/screenshots/backgrounds-tr.png" width="820" alt="Aynı kişi: orijinal arka plan, bulanık arka plan, stüdyo zemini ve dağ manzarası">
