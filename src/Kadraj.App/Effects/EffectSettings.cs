@@ -20,7 +20,7 @@ public sealed record EffectSettings
     public string Name { get; init; } = "";
     public string Title { get; init; } = "";
 
-    public string Background { get; init; } = "none";  // none, blur, studio, sunset, green, image
+    public string Background { get; init; } = "none";  // an id from BackgroundReplacer.Modes, or image
     public double BlurStrength { get; init; } = 0.6;    // 0..1
     public string? BackgroundImagePath { get; init; }
 

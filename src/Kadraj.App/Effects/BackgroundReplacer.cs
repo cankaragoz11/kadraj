@@ -8,7 +8,7 @@ namespace Kadraj.Effects;
 
 /// <summary>
 /// Puts something else behind the person using the segmenter's mask: a blurred copy of the
-/// room, a built-in backdrop or the user's own picture. Runs on the pipeline (STA) thread.
+/// room, a built-in backdrop (still or moving) or the user's own picture. Runs on the pipeline (STA) thread.
 /// </summary>
 public sealed unsafe class BackgroundReplacer
 {
@@ -18,11 +18,15 @@ public sealed unsafe class BackgroundReplacer
         ("blur", "Blur", "Bulanık"),
         ("studio", "Studio", "Stüdyo"),
         ("sunset", "Sunset", "Gün batımı"),
+        ("aurora", "Northern lights", "Kuzey ışıkları"),
+        ("lights", "City lights", "Şehir ışıkları"),
+        ("snow", "Snow", "Kar"),
         ("green", "Green screen", "Yeşil perde"),
     ];
 
     (string Mode, string? Image, int Width, int Height) _backdropKey;
     byte[]? _backdrop;
+    readonly MovingBackdrop _moving = new();
     readonly BackgroundOnly _blurred = new();
     readonly BackgroundOnly _old = new();
 
@@ -39,6 +43,11 @@ public sealed unsafe class BackgroundReplacer
             int factor = (int)Math.Round(6 + s.BlurStrength * 14);
             var blurred = _blurred.Compute(frame, mask, factor, passes: 2);
             Blend(frame, mask, blurred.Pixels, blurred.Width, blurred.Height, old.Pixels, old.Width, old.Height);
+        }
+        else if (MovingBackdrop.Has(s.Background))
+        {
+            var scene = _moving.Draw(s.Background, Environment.TickCount64 / 1000.0, frame.Width, frame.Height);
+            Blend(frame, mask, scene.Pixels, scene.Width, scene.Height, old.Pixels, old.Width, old.Height);
         }
         else if (Backdrop(s, frame.Width, frame.Height) is { } backdrop)
         {
