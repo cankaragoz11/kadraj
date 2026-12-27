@@ -41,7 +41,7 @@ Telefonunun kamerası dizüstü bilgisayarınkinden çok daha iyi. Kadraj onu bi
 
 | 📱 Bağlantı | 🧠 Arka plan | 🎨 Görünüm |
 |---|---|---|
-| Aynı Wi-Fi, QR kodu okut, bitti | **Bulanık**, **Stüdyo**, **Gün batımı**, **Yeşil perde** ya da **kendi resmin** | 8 filtre: Canlı, Sıcak, Soğuk, Sinematik, Vintage, S/B, Noir… |
+| Aynı Wi-Fi, QR kodu okut, bitti | **Bulanık**, **Stüdyo**, **Gün batımı**, hareketli **Kuzey ışıkları**, **Şehir ışıkları** ve **Kar**, **Yeşil perde** ya da **kendi resmin** | 8 filtre: Canlı, Sıcak, Soğuk, Sinematik, Vintage, S/B, Noir… |
 | Ön / arka kamera, 720p ya da 1080p | Robust Video Matting ekran kartında, kare başına yaklaşık 15 ms | Parlaklık, kontrast, doygunluk ve karanlıkta otomatik aydınlatma |
 | Flaşı olan telefonlarda ışık düğmesi | Uygun ekran kartı yoksa işlemcide çalışır | **Çerçeveler:** Zarif, Polaroid, Film, Neon, Vizör ya da kendi PNG'n |
 | Yayın sırasında telefon ekranı kapanmaz | Saç kenarlarında renk temizleme | **İsim etiketi** (ad + unvan), ayna, doldur/sığdır |
