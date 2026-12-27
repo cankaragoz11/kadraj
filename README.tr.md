@@ -92,7 +92,7 @@ flowchart LR
 
 ## Gizlilik ve güvenlik
 
-- **Hiçbir şey ağından dışarı çıkmaz.** Hesap yok, bulut yok. Kadraj telemetri göndermez, ONNX Runtime'ınkini de kapatır. Tek indirme arka plan modelidir (~15 MB, bir kez, bütünlüğü doğrulanır).
+- **Hiçbir şey ağından dışarı çıkmaz.** Hesap yok, bulut yok. Kadraj telemetri göndermez, ONNX Runtime'ınkini de kapatır. Tek indirme arka plan modelidir (~15 MB, bir kez, bütünlüğü doğrulanır). Penceredeki **Yeni sürüm var mı?** yazısı da yalnızca basınca GitHub'a son sürümün numarasını sorar.
 - **Yalnızca yerel ağ, yalnızca eşleşmiş telefonlar.** Özel adres aralıkları dışından gelen bağlantılar reddedilir. Telefonun bağlanabilmesi için QR koddaki 128 bitlik anahtar gerekir. **Eşleşmeyi sıfırla** yeni bir anahtar oluşturur.
 - **Görüntün sende kalır.** Kamera görüntüsü, yalnızca senin Windows hesabının, SYSTEM'in ve kamera servisinin açabildiği bir bellekten geçer.
 - Eşleşme anahtarı ve sertifika, Windows hesabına özel şifrelenerek saklanır (DPAPI). Telefon sayfası sıkı bir İçerik Güvenliği Politikası (CSP) altında çalışır.

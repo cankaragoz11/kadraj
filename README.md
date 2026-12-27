@@ -92,7 +92,7 @@ flowchart LR
 
 ## Privacy & security
 
-- **Nothing leaves your network.** No accounts, no cloud. Kadraj sends no telemetry and switches off ONNX Runtime's. The only download is the background model (~15 MB, once, integrity-checked).
+- **Nothing leaves your network.** No accounts, no cloud. Kadraj sends no telemetry and switches off ONNX Runtime's. The only download is the background model (~15 MB, once, integrity-checked). **New version?** in the window asks GitHub for the latest version number, only when you press it.
 - **Only your local network, only paired phones.** Connections from outside private address ranges are refused, and a phone needs the 128-bit key in the QR code. **Reset pairing** makes a new one.
 - **Your video stays yours.** The camera feed goes through memory that only your Windows account, SYSTEM and the camera service can open.
 - The pairing key and certificate are stored encrypted for your Windows account (DPAPI). The phone page runs under a strict Content Security Policy.
