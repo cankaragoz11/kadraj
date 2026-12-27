@@ -182,6 +182,7 @@
                         <TextBox x:Name="TitleBox" Style="{StaticResource Field}" MaxLength="60" TextChanged="NameTag_Changed" />
 
                         <TextBlock x:Name="ImageTitle" Style="{StaticResource SectionTitle}" />
+                        <CheckBox x:Name="AutoFrameSwitch" Style="{StaticResource Switch}" Click="AutoFrame_Changed" />
                         <CheckBox x:Name="MirrorSwitch" Style="{StaticResource Switch}" Click="Image_Changed" />
                         <CheckBox x:Name="FillSwitch" Style="{StaticResource Switch}" Click="Image_Changed" />
 

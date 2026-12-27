@@ -43,7 +43,7 @@ public partial class MainWindow : Window
         _compositor = new Compositor(_effects, _segmenter);
         _segmenter.StatusChanged += () => Dispatcher.BeginInvoke(UpdateBackgroundStatus);
         BuildEffectsPanel();
-        if (_effects.Background != "none") _ = _segmenter.EnsureStartedAsync();
+        if (NeedsModel(_effects)) _ = _segmenter.EnsureStartedAsync();
 
         _pump = new FramePump(Dispatcher, _compositor, _cameraOutput, ShowFrame);
         ShowCurtainState();
@@ -135,6 +135,8 @@ public partial class MainWindow : Window
         LowLightSwitch.IsChecked = _effects.LowLight;
         MirrorSwitch.IsChecked = _effects.Mirror;
         FillSwitch.IsChecked = _effects.Fill;
+        AutoFrameSwitch.IsChecked = _effects.AutoFrame;
+        FillSwitch.IsEnabled = !_effects.AutoFrame;
         CurtainBox.Text = _effects.CurtainText;
         HotkeysSwitch.IsChecked = _effects.Hotkeys;
 
@@ -206,8 +208,16 @@ public partial class MainWindow : Window
     {
         ApplyEffects(next);
         BlurRow.Visibility = next.Background == "blur" ? Visibility.Visible : Visibility.Collapsed;
-        if (next.Background != "none") _ = _segmenter.EnsureStartedAsync();
+        if (NeedsModel(next)) _ = _segmenter.EnsureStartedAsync();
         UpdateBackgroundStatus();
+    }
+
+    static bool NeedsModel(EffectSettings s) => s.Background != "none" || s.AutoFrame;
+
+    void AutoFrame_Changed(object sender, RoutedEventArgs e)
+    {
+        SetBackground(_effects with { AutoFrame = AutoFrameSwitch.IsChecked == true });
+        FillSwitch.IsEnabled = !_effects.AutoFrame; // following always fills the picture
     }
 
     void PickBackgroundImage()
@@ -243,7 +253,7 @@ public partial class MainWindow : Window
     void UpdateBackgroundStatus()
     {
         BackgroundStatus.ToolTip = null;
-        if (_effects.Background == "none")
+        if (!NeedsModel(_effects))
         {
             BackgroundStatus.Text = "";
             return;
@@ -253,7 +263,7 @@ public partial class MainWindow : Window
         {
             case SegmenterState.Downloading:
                 BackgroundStatus.Text = L.T($"Downloading model… {_segmenter.DownloadPercent}%", $"Model indiriliyor… %{_segmenter.DownloadPercent}");
-                BackgroundStatus.ToolTip = L.T("One-time download, about 25 MB", "Bir kerelik indirme, yaklaşık 25 MB");
+                BackgroundStatus.ToolTip = L.T("One-time download, about 15 MB", "Bir kerelik indirme, yaklaşık 15 MB");
                 break;
             case SegmenterState.Loading:
                 BackgroundStatus.Text = L.T("Preparing…", "Hazırlanıyor…");
@@ -427,6 +437,9 @@ public partial class MainWindow : Window
         TitleBox.Tag = L.T("Title (optional)", "Unvan (isteğe bağlı)");
         ImageTitle.Text = L.T("Image", "Görüntü");
         MirrorSwitch.Content = L.T("Mirror", "Ayna görüntü");
+        AutoFrameSwitch.Content = L.T("Keep me in the middle", "Beni ortada tut");
+        AutoFrameSwitch.ToolTip = L.T("The picture follows you when you move. Needs the same one-time download as the backgrounds, about 15 MB.",
+                                      "Hareket edince görüntü seni izler. Arka planlarla aynı bir kerelik indirmeyi kullanır, yaklaşık 15 MB.");
         FillSwitch.Content = L.T("Fill the frame (crops edges)", "Kadrajı doldur (kenarları kırpar)");
         CurtainTitle.Text = L.T("Privacy curtain", "Gizlilik perdesi");
         CurtainButton.ToolTip = L.T("The others see a card instead of your camera. The camera stays on and your microphone isn't affected.",
