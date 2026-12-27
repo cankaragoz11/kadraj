@@ -5,8 +5,12 @@ All notable changes to Kadraj are listed here. Versions follow [Semantic Version
 ## [Unreleased]
 
 ### Added
+- **Keep me in the middle:** the picture follows you when you move, like a camera operator: it zooms in gently, leaves room above your head, ignores small movements and widens again when you leave. Works with and without a background, and with an upright phone it finds the right part of the tall picture. It runs on this PC with the model the backgrounds already use.
 - **Privacy curtain:** press **Hide me** and the others see a "Be right back" card instead of your camera, until you press again. You can write your own text. The card doesn't depend on the phone, so it stays even if the phone disconnects. It hides the picture only, not the microphone.
 - **Shortcuts that work during a meeting:** Ctrl+Shift+F9 hides or shows you, Ctrl+Shift+F10 turns the blurred background on or off, Ctrl+Shift+F11 goes to the next filter. They can be switched off, and Kadraj says so when another program already uses one.
+
+### Fixed
+- The app said the background model is a 25 MB download; it is about 15 MB.
 
 ## [1.2.0] - 2026-12-26
 

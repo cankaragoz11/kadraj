@@ -45,6 +45,7 @@ Your phone's camera is much better than the one in your laptop. Kadraj lets you 
 | Front / back camera, 720p or 1080p | Robust Video Matting on your GPU, about 15 ms per frame | Brightness, contrast, saturation, automatic low-light boost |
 | Flashlight button on phones that have one | Falls back to the CPU when there's no suitable GPU | **Frames:** Minimal, Polaroid, Film, Neon, Viewfinder, or your own PNG |
 | Screen stays awake while streaming | Colour clean-up on hair edges | **Name tag** (name + title), mirror, fill or fit |
+| **Keep me in the middle:** the picture follows you when you move | Uses the same model, also with an upright phone | Zooms in gently and leaves room above your head |
 | **Hide me:** a "Be right back" card instead of your camera | Ctrl+Shift+F10 turns the blur on or off during a meeting | Ctrl+Shift+F9 hides you, Ctrl+Shift+F11 changes the filter |
 
 <p align="center">
@@ -174,7 +175,6 @@ Releases are built by GitHub Actions when a `v*` tag is pushed (`.github/workflo
 
 ## Roadmap
 
-- Auto-framing that keeps your face centred
 - Two phones at once (picture-in-picture)
 - A proper installer and code signing
 
