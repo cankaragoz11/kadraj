@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
@@ -27,6 +28,12 @@ public sealed unsafe class Compositor
     static readonly ColorFilter Untouched = ColorFilter.Create(new EffectSettings());
     EffectSettings? _overlayFor;
     Overlay? _overlay;
+
+    const int FollowEvery = 3; // following alone needs a mask only now and then; a background needs each one
+    readonly ViewSampler _sampler = new();
+    readonly (long Ticket, View View)[] _views = new (long, View)[32];
+    AutoFrame? _autoFrame;
+    long _lastFrameAt, _lastSeen, _frames;
 
     public Compositor(EffectSettings settings, Segmenter segmenter)
     {
@@ -59,7 +66,20 @@ public sealed unsafe class Compositor
 
         var frame = _buffers[_back];
         frame.Resize(width, height);
-        Place(source, frame, s.Fill);
+        View view = default;
+        if (s.AutoFrame)
+        {
+            long now = Stopwatch.GetTimestamp();
+            _autoFrame ??= new AutoFrame();
+            view = _autoFrame.Next(source.PixelWidth, source.PixelHeight, width, height, Stopwatch.GetElapsedTime(_lastFrameAt, now).TotalSeconds);
+            _lastFrameAt = now;
+            _sampler.Draw(source, frame, view);
+        }
+        else
+        {
+            _autoFrame = null;
+            Place(source, frame, s.Fill);
+        }
 
         if (!s.LowLight) _lowLight.Reset();
         var curve = s.LowLight ? _lowLight.Update(frame) : null;
@@ -76,16 +96,37 @@ public sealed unsafe class Compositor
         // person and new background alike, so they look like one picture.
         if (s.Background != "none")
         {
-            long ticket = _segmenter.Submit(frame);
+            long ticket = Submit(frame, view);
             // On a GPU the mask for this very frame is ready within ~15 ms: wait for it so the cut-out
             // lines up during movement. On a CPU keep the frame rate and use the newest mask instead.
             var mask = _segmenter.OnGpu ? _segmenter.WaitForMask(ticket, 30) : _segmenter.LatestMask;
             if (green) Process(frame, _look, false, null);
             if (mask is not null) _background.Apply(frame, s, mask);
         }
+        else if (s.AutoFrame && _frames++ % FollowEvery == 0)
+        {
+            Submit(frame, view);
+        }
+        Follow();
 
         Process(frame, green ? Untouched : _look, s.Mirror, _overlay);
         return frame;
+    }
+
+    long Submit(VideoFrame frame, View view)
+    {
+        long ticket = _segmenter.Submit(frame);
+        _views[ticket % _views.Length] = (ticket, view);
+        return ticket;
+    }
+
+    /// <summary>Tells auto-framing about a mask it hasn't seen yet, with the view that mask was made from.</summary>
+    void Follow()
+    {
+        if (_autoFrame is null || _segmenter.LatestMask is not { } mask || mask.Ticket == _lastSeen) return;
+        _lastSeen = mask.Ticket;
+        var (ticket, view) = _views[mask.Ticket % _views.Length];
+        if (ticket == mask.Ticket && view.Width > 0) _autoFrame.See(mask, view);
     }
 
     public void Flip() => _back ^= 1;

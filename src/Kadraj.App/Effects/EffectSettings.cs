@@ -28,6 +28,7 @@ public sealed record EffectSettings
     public bool Hotkeys { get; init; } = true;
 
     public bool Mirror { get; init; }
+    public bool AutoFrame { get; init; } // follow the person and keep them in the middle
     public bool Fill { get; init; } = true; // crop to fill the frame instead of adding black bars
 
     static readonly string Folder = Path.Combine(

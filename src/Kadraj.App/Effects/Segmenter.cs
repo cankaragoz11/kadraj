@@ -10,8 +10,8 @@ namespace Kadraj.Effects;
 
 public enum SegmenterState { Off, Downloading, Loading, Ready, Failed }
 
-/// <summary>A person mask: 255 = person, 0 = background.</summary>
-public sealed record PersonMask(byte[] Alpha, int Width, int Height);
+/// <summary>A person mask: 255 = person, 0 = background. The ticket tells which frame it belongs to.</summary>
+public sealed record PersonMask(byte[] Alpha, int Width, int Height, long Ticket = 0);
 
 /// <summary>
 /// Separates the person from the background with Robust Video Matting (RVM, GPL-3.0,
@@ -304,7 +304,7 @@ public sealed class Segmenter : IDisposable
 
             lock (_maskGate)
             {
-                _mask = new PersonMask(alpha, w, h);
+                _mask = new PersonMask(alpha, w, h, sequence);
                 _maskSequence = sequence;
                 Monitor.PulseAll(_maskGate);
             }
