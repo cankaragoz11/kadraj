@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -396,6 +398,32 @@ public partial class MainWindow : Window
         EffectsPanel.Visibility = connect ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    bool _updateFound;
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updateFound)
+        {
+            try { Process.Start(new ProcessStartInfo(UpdateCheck.ReleasePage) { UseShellExecute = true }); }
+            catch (System.ComponentModel.Win32Exception) { UpdateButton.Content = L.T("No browser found", "Tarayıcı bulunamadı"); }
+            return;
+        }
+        UpdateButton.IsEnabled = false;
+        UpdateButton.Content = L.T("Checking…", "Bakılıyor…");
+        try
+        {
+            var newer = await UpdateCheck.FindAsync(System.Reflection.Assembly.GetExecutingAssembly().GetName().Version!);
+            _updateFound = newer is not null;
+            UpdateButton.Content = newer is null ? L.T("Up to date", "En yeni sürüm") : L.T($"Download v{newer}", $"v{newer} çıktı, indir");
+            if (_updateFound) UpdateButton.SetResourceReference(ForegroundProperty, "Accent");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            UpdateButton.Content = L.T("No connection", "Bağlantı yok");
+        }
+        UpdateButton.IsEnabled = true;
+    }
+
     void ApplyText()
     {
         Tagline.Text = L.T("Your phone as a webcam", "Telefonun, bilgisayarının kamerası");
@@ -409,6 +437,9 @@ public partial class MainWindow : Window
         OtherAddressesLabel.Text = L.T("Not connecting? Try another address:", "Bağlanmıyor mu? Başka adres dene:");
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
+        UpdateButton.Content = L.T("New version?", "Yeni sürüm var mı?");
+        UpdateButton.ToolTip = L.T("Asks GitHub for the latest version. Kadraj never checks by itself.",
+                                   "GitHub'a son sürümü sorar. Kadraj kendiliğinden bakmaz.");
         ResetPairingButton.Content = L.T("Reset pairing", "Eşleşmeyi sıfırla");
         ResetPairingButton.ToolTip = L.T("Makes a new QR code. Phones paired before must scan it again.",
                                          "Yeni QR kod oluşturur. Daha önce bağlanan telefonlar yeniden okutmalı.");

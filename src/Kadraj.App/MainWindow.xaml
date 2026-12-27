@@ -47,10 +47,14 @@
                 Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Top">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Kadraj" FontSize="22" FontWeight="SemiBold" />
-                        <TextBlock x:Name="VersionText" Style="{StaticResource Label}" Margin="8,0,0,4" VerticalAlignment="Bottom" />
-                    </StackPanel>
+                    <DockPanel>
+                        <Button x:Name="UpdateButton" DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Margin="12,0,0,4"
+                                VerticalAlignment="Bottom" Click="Update_Click" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Kadraj" FontSize="22" FontWeight="SemiBold" />
+                            <TextBlock x:Name="VersionText" Style="{StaticResource Label}" Margin="8,0,0,4" VerticalAlignment="Bottom" />
+                        </StackPanel>
+                    </DockPanel>
                     <TextBlock x:Name="Tagline" Margin="0,2,0,0" Foreground="{StaticResource Muted}" />
                 </StackPanel>
 
