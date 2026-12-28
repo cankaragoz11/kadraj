@@ -228,7 +228,7 @@ public sealed unsafe class BackgroundReplacer
         return _backdrop;
     }
 
-    static byte[]? RenderBackdrop(EffectSettings s, int w, int h)
+    internal static byte[]? RenderBackdrop(EffectSettings s, int w, int h)
     {
         var full = new Rect(0, 0, w, h);
         var visual = new DrawingVisual();

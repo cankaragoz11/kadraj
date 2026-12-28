@@ -26,7 +26,10 @@ public partial class MainWindow : Window
     readonly DispatcherTimer _cameraTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer _saveTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
     WriteableBitmap? _bitmap;
+    int? _shownSeconds;
     PhoneInfo? _phone;
+    volatile byte[]? _lastJpeg; // for the tiles
+    int _fps;
     string _pairingKey = "";
     bool _cameraRunning;
     EffectSettings _effects;
@@ -50,6 +53,7 @@ public partial class MainWindow : Window
         _pump = new FramePump(Dispatcher, _compositor, _cameraOutput, ShowFrame);
         ShowCurtainState();
         _server.FrameReceived += _pump.Submit;
+        _server.FrameReceived += jpeg => _lastJpeg = jpeg;
         _server.PhoneChanged += phone => Dispatcher.BeginInvoke(() => ShowPhone(phone));
         _statsTimer.Tick += (_, _) => UpdateStats();
         _confirmReset.Tick += (_, _) =>
@@ -88,24 +92,24 @@ public partial class MainWindow : Window
         _loadingEffects = true;
 
         foreach (var (id, en, tr) in BackgroundReplacer.Modes)
-            BackgroundChips.Children.Add(Chip("background", id, L.T(en, tr), _effects.Background == id,
+            BackgroundChips.Children.Add(Tile("background", id, L.T(en, tr), _effects.Background == id,
                 () => SetBackground(_effects with { Background = id })));
 
-        var picture = Chip("background", "image", L.T("Load picture…", "Resim yükle…"), _effects.Background == "image", null);
+        var picture = Tile("background", "image", L.T("Your picture", "Kendi resmin"), _effects.Background == "image", null);
         picture.Click += (_, _) => PickBackgroundImage();
         BackgroundChips.Children.Add(picture);
         BlurSlider.Value = _effects.BlurStrength;
         BlurRow.Visibility = _effects.Background == "blur" ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var (id, en, tr) in ColorFilter.Presets)
-            FilterChips.Children.Add(Chip("filter", id, L.T(en, tr), _effects.Filter == id,
+            FilterChips.Children.Add(Tile("filter", id, L.T(en, tr), _effects.Filter == id,
                 () => ApplyEffects(_effects with { Filter = id })));
 
         foreach (var (id, en, tr) in OverlayRenderer.Frames)
-            FrameChips.Children.Add(Chip("frame", id, L.T(en, tr), _effects.Frame == id,
+            FrameChips.Children.Add(Tile("frame", id, L.T(en, tr), _effects.Frame == id,
                 () => ApplyEffects(_effects with { Frame = id })));
 
-        var custom = Chip("frame", "custom", L.T("Load PNG…", "PNG yükle…"), _effects.Frame == "custom", null);
+        var custom = Tile("frame", "custom", L.T("Your PNG", "Kendi PNG'n"), _effects.Frame == "custom", null);
         custom.ToolTip = L.T("A 16:9 PNG with a transparent middle, e.g. 1920 × 1080",
                              "Ortası saydam, 16:9 bir PNG, ör. 1920 × 1080");
         custom.Click += (_, _) => PickCustomFrame();
@@ -119,11 +123,12 @@ public partial class MainWindow : Window
                 Style = (Style)FindResource("Swatch"),
                 Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)),
                 IsChecked = string.Equals(_effects.Accent, hex, StringComparison.OrdinalIgnoreCase),
-                ToolTip = L.T("Frame and name tag colour", "Çerçeve ve etiket rengi"),
             };
             swatch.Checked += (_, _) =>
             {
-                if (!_loadingEffects) ApplyEffects(_effects with { Accent = hex });
+                if (_loadingEffects) return;
+                ApplyEffects(_effects with { Accent = hex });
+                PaintFrames();
             };
             AccentSwatches.Children.Add(swatch);
         }
@@ -132,6 +137,7 @@ public partial class MainWindow : Window
         ContrastSlider.Value = _effects.Contrast;
         SaturationSlider.Value = _effects.Saturation;
         NameTagSwitch.IsChecked = _effects.ShowNameTag;
+        NameTagFields.Visibility = _effects.ShowNameTag ? Visibility.Visible : Visibility.Collapsed;
         NameBox.Text = _effects.Name;
         TitleBox.Text = _effects.Title;
         LowLightSwitch.IsChecked = _effects.LowLight;
@@ -140,27 +146,79 @@ public partial class MainWindow : Window
         AutoFrameSwitch.IsChecked = _effects.AutoFrame;
         FillSwitch.IsEnabled = !_effects.AutoFrame;
         CurtainBox.Text = _effects.CurtainText;
+        foreach (int minutes in new[] { 0, 5, 10, 15 })
+        {
+            var choice = new RadioButton
+            {
+                GroupName = "countdown",
+                Style = (Style)FindResource("Choice"),
+                Content = minutes == 0 ? L.T("Off", "Kapalı") : L.T($"{minutes} min", $"{minutes} dk"),
+                IsChecked = _effects.CurtainMinutes == minutes,
+            };
+            choice.Checked += (_, _) =>
+            {
+                ApplyEffects(_effects with { CurtainMinutes = minutes });
+                if (_pump.Curtain) _pump.CountDown(TimeSpan.FromMinutes(minutes)); // hidden right now: the clock starts over
+            };
+            CountdownChoices.Children.Add(choice);
+        }
         HotkeysSwitch.IsChecked = _effects.Hotkeys;
+        ShowLevels();
 
         _loadingEffects = false;
     }
 
-    RadioButton Chip(string group, string id, string text, bool isChecked, Action? onChecked)
+    RadioButton Tile(string group, string id, string text, bool isChecked, Action? onChecked)
     {
-        var chip = new RadioButton
+        var tile = new RadioButton
         {
             GroupName = group,
             Content = text,
             Tag = id,
             IsChecked = isChecked,
-            Style = (Style)FindResource("Chip"),
+            Style = (Style)FindResource("Tile"),
         };
         if (onChecked is not null)
-            chip.Checked += (_, _) =>
+            tile.Checked += (_, _) =>
             {
                 if (!_loadingEffects) onChecked();
             };
-        return chip;
+        return tile;
+    }
+
+    // The pictures on the tiles are drawn when their tab is opened: with a phone connected they show
+    // the user's own picture as it is at that moment.
+
+    BitmapSource Subject() => (_phone is not null && _lastJpeg is { } jpeg ? Thumbnails.FromJpeg(jpeg) : null) ?? Thumbnails.Sample;
+
+    static void Paint(Panel tiles, Func<string, BitmapSource?> picture)
+    {
+        foreach (var tile in tiles.Children.OfType<RadioButton>())
+            if (picture((string)tile.Tag) is { } image)
+                tile.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+    }
+
+    void PaintBackgrounds() => Paint(BackgroundChips, id => Thumbnails.Background(_effects with { Background = id }));
+
+    void PaintFilters()
+    {
+        var subject = Subject();
+        Paint(FilterChips, id => Thumbnails.Filter(id, subject));
+    }
+
+    void PaintFrames()
+    {
+        var subject = Subject();
+        Paint(FrameChips, id => id == "custom" && !File.Exists(_effects.CustomFramePath) ? null : Thumbnails.Frame(_effects with { Frame = id }, subject));
+    }
+
+    void ShowLevels()
+    {
+        static string Signed(double v) => Math.Round(v * 100) switch { > 0 and var n => $"+{n}", 0 => "0", var n => $"−{-n}" };
+        BrightnessValue.Text = Signed(BrightnessSlider.Value);
+        ContrastValue.Text = Signed(ContrastSlider.Value);
+        SaturationValue.Text = Signed(SaturationSlider.Value);
+        BlurValue.Text = $"{BlurSlider.Value * 100:0}";
     }
 
     /// <summary>Hands new settings to the pipeline (next frame uses them) and saves shortly after.</summary>
@@ -186,6 +244,7 @@ public partial class MainWindow : Window
                 // Keep our own copy so moving or deleting the original doesn't break the frame.
                 File.Copy(dialog.FileName, EffectSettings.CustomFrameCopy, overwrite: true);
                 ApplyEffects(_effects with { Frame = "custom", CustomFramePath = EffectSettings.CustomFrameCopy });
+                PaintFrames();
                 return;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -236,6 +295,7 @@ public partial class MainWindow : Window
                 var copy = EffectSettings.BackgroundCopy(Path.GetExtension(dialog.FileName));
                 File.Copy(dialog.FileName, copy, overwrite: true);
                 SetBackground(_effects with { Background = "image", BackgroundImagePath = copy });
+                PaintBackgrounds();
                 return;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -249,6 +309,7 @@ public partial class MainWindow : Window
     void Blur_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_loadingEffects || _compositor is null) return;
+        ShowLevels();
         ApplyEffects(_effects with { BlurStrength = BlurSlider.Value });
     }
 
@@ -286,6 +347,7 @@ public partial class MainWindow : Window
     void Adjustment_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_loadingEffects || _compositor is null) return;
+        ShowLevels();
         ApplyEffects(_effects with
         {
             Brightness = BrightnessSlider.Value,
@@ -299,12 +361,16 @@ public partial class MainWindow : Window
         _loadingEffects = true;
         BrightnessSlider.Value = ContrastSlider.Value = SaturationSlider.Value = 0;
         _loadingEffects = false;
+        ShowLevels();
         ApplyEffects(_effects with { Brightness = 0, Contrast = 0, Saturation = 0 });
     }
 
     void NameTag_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingEffects || _compositor is null) return;
+        bool show = NameTagSwitch.IsChecked == true;
+        if (show && NameTagFields.Visibility != Visibility.Visible) Motion.Enter(NameTagFields);
+        NameTagFields.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         ApplyEffects(_effects with
         {
             ShowNameTag = NameTagSwitch.IsChecked == true,
@@ -330,6 +396,7 @@ public partial class MainWindow : Window
 
     void SetCurtain(bool closed)
     {
+        _pump.CountDown(TimeSpan.FromMinutes(closed ? _effects.CurtainMinutes : 0));
         _pump.Curtain = closed;
         CurtainButton.IsChecked = closed;
         ShowCurtainState();
@@ -340,8 +407,27 @@ public partial class MainWindow : Window
     {
         bool closed = _pump.Curtain;
         CurtainButton.Content = closed ? L.T("Show me again", "Beni göster") : L.T("Hide me", "Beni gizle");
-        LiveText.Text = closed ? L.T("HIDDEN", "GİZLİ") : L.T("LIVE", "CANLI");
-        LiveDot.Fill = (Brush)FindResource(closed ? "Accent" : "Live");
+        CurtainButton.Tag = closed ? "\uE7B3" : "\uED1A"; // eye, crossed-out eye
+        ShowLiveState();
+    }
+
+    /// <summary>The line under the preview: what is going out, from which phone, how smoothly.</summary>
+    void ShowLiveState()
+    {
+        bool closed = _pump.Curtain, live = _bitmap is not null && _phone is not null;
+        _shownSeconds = closed ? _pump.SecondsLeft : null;
+        LiveText.Text = closed ? L.T("Hidden", "Gizli") + (_shownSeconds is { } left ? "  " + CurtainCard.Clock(left) : "")
+            : live ? L.T("Live", "Canlı")
+            : _phone is not null ? L.T("Connecting…", "Bağlanıyor…")
+            : L.T("No phone connected", "Bağlı telefon yok");
+        LiveDot.Fill = (Brush)FindResource(closed ? "Accent" : live ? "Live" : "Strong");
+        LiveDetails.Text = string.Join("  ·  ", new[]
+        {
+            _phone?.Name,
+            _bitmap is null ? null : $"{_bitmap.PixelWidth} × {_bitmap.PixelHeight}",
+            live && !closed && _fps > 0 ? $"{_fps} FPS" : null,
+        }.Where(part => !string.IsNullOrEmpty(part)));
+        LiveDetails.ToolTip = _phone?.Address.ToString();
     }
 
     void CurtainText_Changed(object sender, RoutedEventArgs e)
@@ -358,21 +444,30 @@ public partial class MainWindow : Window
 
     void SetUpHotkeys()
     {
-        if (_hotkeys is null) return;
-        _hotkeys.Clear();
+        _hotkeys?.Clear();
         (int Key, string Name, Action Run)[] shortcuts =
         [
             (9, L.T("hide me / show me", "beni gizle / göster"), () => SetCurtain(!_pump.Curtain)),
             (10, L.T("blurred background on / off", "arka plan bulanık / eski hâli"), ToggleBlur),
             (11, L.T("next filter", "sonraki filtre"), NextFilter),
         ];
-        var lines = shortcuts.Select(s =>
+        HotkeysList.Children.Clear();
+        foreach (var (key, name, run) in shortcuts)
         {
-            bool taken = _effects.Hotkeys && !_hotkeys.Add(s.Key, s.Run);
-            return $"Ctrl+Shift+F{s.Key}: {s.Name}" + (taken ? L.T(" (used by another program)", " (başka bir program kullanıyor)") : "");
-        });
-        HotkeysHint.Text = string.Join("\n", lines);
-        HotkeysHint.Opacity = _effects.Hotkeys ? 1 : 0.5;
+            bool taken = _effects.Hotkeys && _hotkeys?.Add(key, run) == false;
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var keys = new TextBlock { Text = $"Ctrl+Shift+F{key}", FontSize = 12, Width = 108, FontFamily = new FontFamily("Cascadia Mono, Consolas") };
+            DockPanel.SetDock(keys, Dock.Left);
+            row.Children.Add(keys);
+            row.Children.Add(new TextBlock
+            {
+                Text = name + (taken ? L.T(" (used by another program)", " (başka bir program kullanıyor)") : ""),
+                Style = (Style)FindResource("Label"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            HotkeysList.Children.Add(row);
+        }
+        HotkeysList.Opacity = _effects.Hotkeys ? 1 : 0.5;
     }
 
     void ToggleBlur()
@@ -392,11 +487,37 @@ public partial class MainWindow : Window
 
     void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (ConnectPanel is null || EffectsPanel is null) return; // fires during InitializeComponent
-        bool connect = ConnectTab.IsChecked == true;
-        ConnectPanel.Visibility = connect ? Visibility.Visible : Visibility.Collapsed;
-        EffectsPanel.Visibility = connect ? Visibility.Collapsed : Visibility.Visible;
+        if (ExtrasPanel is null) return; // fires during InitializeComponent
+        (RadioButton Tab, FrameworkElement Panel, Action? Paint)[] tabs =
+        [
+            (ConnectTab, ConnectPanel, null),
+            (BackgroundTab, BackgroundPanel, PaintBackgrounds),
+            (LookTab, LookPanel, PaintFilters),
+            (ExtrasTab, ExtrasPanel, PaintFrames),
+        ];
+        foreach (var (tab, panel, paint) in tabs)
+        {
+            bool open = tab.IsChecked == true;
+            panel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (!open) continue;
+            paint?.Invoke();
+            Panels.ScrollToTop();
+            Motion.Enter(panel);
+        }
+        Motion.Glide(TabShift, TabThumb.Width * SelectedTab());
     }
+
+    int SelectedTab() => Tabs.Children.OfType<RadioButton>().TakeWhile(tab => tab.IsChecked != true).Count();
+
+    void Tabs_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        TabThumb.Width = TabStrip.ActualWidth / Tabs.Children.Count;
+        TabShift.BeginAnimation(TranslateTransform.XProperty, null);
+        TabShift.X = TabThumb.Width * SelectedTab();
+    }
+
+    void Preview_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        PreviewArea.Clip = new RectangleGeometry(new Rect(e.NewSize), 12, 12);
 
     bool _updateFound;
 
@@ -426,14 +547,19 @@ public partial class MainWindow : Window
 
     void ApplyText()
     {
-        Tagline.Text = L.T("Your phone as a webcam", "Telefonun, bilgisayarının kamerası");
-        WaitingTitle.Text = L.T("Waiting for a phone", "Telefon bekleniyor");
+        WaitingTitle.Text = L.T("Use your phone as a webcam", "Telefonunu kamera olarak kullan");
+        string[] steps =
+        [
+            L.T("Put the phone on the same Wi-Fi as this PC.", "Telefonu bu bilgisayarla aynı Wi-Fi'a bağla."),
+            L.T("Scan the QR code on the right with the phone's camera.", "Sağdaki QR kodu telefonun kamerasıyla okut."),
+            L.T("Tap Start on the page that opens.", "Açılan sayfada Başlat'a dokun."),
+        ];
+        for (int i = 0; i < steps.Length; i++) WaitingSteps.Children.Add(Step(i + 1, steps[i]));
         WaitingHint.Text = L.T(
-            "Put the phone on the same Wi-Fi as this PC, scan the QR code on the right and tap Start.\n" +
-            "Security warning in the browser? Advanced → Continue. The address is this PC; it asks only once.",
-            "Telefonu bu bilgisayarla aynı Wi-Fi'a bağla, sağdaki QR kodu okut ve Başlat'a dokun.\n" +
-            "Tarayıcı güvenlik uyarısı verirse Gelişmiş → Devam et. Adres bu bilgisayar; bir kez sorar.");
+            "If the browser shows a security warning, choose Advanced and Continue: the address is this PC. It asks only once.",
+            "Tarayıcı güvenlik uyarısı verirse Gelişmiş, sonra Devam et de: adres bu bilgisayar. Bir kez sorar.");
         ConnectTitle.Text = L.T("Connect a phone", "Telefon bağla");
+        ConnectHint.Text = L.T("Nothing to install on the phone, it opens in the browser.", "Telefona bir şey kurulmaz, tarayıcıda açılır.");
         OtherAddressesLabel.Text = L.T("Not connecting? Try another address:", "Bağlanmıyor mu? Başka adres dene:");
         var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
         VersionText.Text = version is null ? "" : $"v{version.Major}.{version.Minor}.{version.Build}";
@@ -443,40 +569,68 @@ public partial class MainWindow : Window
         ResetPairingButton.Content = L.T("Reset pairing", "Eşleşmeyi sıfırla");
         ResetPairingButton.ToolTip = L.T("Makes a new QR code. Phones paired before must scan it again.",
                                          "Yeni QR kod oluşturur. Daha önce bağlanan telefonlar yeniden okutmalı.");
-        DeviceLabel.Text = L.T("Device", "Cihaz");
-        ResolutionLabel.Text = L.T("Resolution", "Çözünürlük");
-        FpsLabel.Text = "FPS";
         CameraTitle.Text = L.T("Virtual camera", "Sanal kamera");
 
-        BackgroundTitle.Text = L.T("Background", "Arka plan");
-        BlurLabel.Text = L.T("Strength", "Şiddet");
         ConnectTab.Content = L.T("Connect", "Bağlan");
-        EffectsTab.Content = L.T("Effects", "Efektler");
+        BackgroundTab.Content = L.T("Backdrop", "Arka plan");
+        LookTab.Content = L.T("Look", "Görüntü");
+        ExtrasTab.Content = L.T("Extras", "Ekler");
+
+        BackgroundTitle.Text = L.T("Behind you", "Arkanda ne görünsün?");
+        BlurLabel.Text = L.T("Strength", "Şiddet");
+        AutoFrameSwitch.Content = L.T("Keep me in the middle", "Beni ortada tut");
+        AutoFrameSwitch.Tag = L.T("The picture follows you when you move.", "Hareket edince görüntü seni izler.");
+        AutoFrameSwitch.ToolTip = L.T("Needs the same one-time download as the backgrounds, about 15 MB.",
+                                      "Arka planlarla aynı bir kerelik indirmeyi kullanır, yaklaşık 15 MB.");
+
         FilterTitle.Text = L.T("Filter", "Filtre");
-        AdjustTitle.Text = L.T("Adjust", "Ayarlar");
+        AdjustTitle.Text = L.T("Adjust", "İnce ayar");
         ResetAdjustments.Content = L.T("Reset", "Sıfırla");
         BrightnessLabel.Text = L.T("Brightness", "Parlaklık");
         ContrastLabel.Text = L.T("Contrast", "Kontrast");
         SaturationLabel.Text = L.T("Saturation", "Doygunluk");
         LowLightSwitch.Content = L.T("Brighten dark rooms", "Karanlık odayı aydınlat");
-        LowLightSwitch.ToolTip = L.T("Lifts the picture when there isn't enough light. Changes nothing in a bright room.",
-                                     "Işık yetersizse görüntüyü açar. Aydınlık odada hiçbir şeyi değiştirmez.");
+        LowLightSwitch.Tag = L.T("Changes nothing in a bright room.", "Aydınlık odada hiçbir şeyi değiştirmez.");
+        MirrorSwitch.Content = L.T("Mirror", "Ayna görüntü");
+        FillSwitch.Content = L.T("Fill the frame", "Kadrajı doldur");
+        FillSwitch.Tag = L.T("Crops the edges instead of adding black bars.", "Siyah şerit koymak yerine kenarları kırpar.");
+
         FrameTitle.Text = L.T("Frame", "Çerçeve");
-        NameTagTitle.Text = L.T("Name tag", "İsim etiketi");
-        NameTagSwitch.Content = L.T("Show", "Göster");
+        AccentLabel.Text = L.T("Colour", "Renk");
+        NameTagSwitch.Content = L.T("Name tag", "İsim etiketi");
+        NameTagSwitch.Tag = L.T("Your name in the corner of the picture.", "Görüntünün köşesinde adın yazar.");
         NameBox.Tag = L.T("Your name", "Ad Soyad");
         TitleBox.Tag = L.T("Title (optional)", "Unvan (isteğe bağlı)");
-        ImageTitle.Text = L.T("Image", "Görüntü");
-        MirrorSwitch.Content = L.T("Mirror", "Ayna görüntü");
-        AutoFrameSwitch.Content = L.T("Keep me in the middle", "Beni ortada tut");
-        AutoFrameSwitch.ToolTip = L.T("The picture follows you when you move. Needs the same one-time download as the backgrounds, about 15 MB.",
-                                      "Hareket edince görüntü seni izler. Arka planlarla aynı bir kerelik indirmeyi kullanır, yaklaşık 15 MB.");
-        FillSwitch.Content = L.T("Fill the frame (crops edges)", "Kadrajı doldur (kenarları kırpar)");
         CurtainTitle.Text = L.T("Privacy curtain", "Gizlilik perdesi");
+        CurtainNote.Text = L.T("What the others read while you are hidden with “Hide me”.",
+                               "“Beni gizle”ye bastığında karşı tarafın gördüğü yazı.");
         CurtainButton.ToolTip = L.T("The others see a card instead of your camera. The camera stays on and your microphone isn't affected.",
                                     "Karşı taraf kameran yerine bir yazı görür. Kamera açık kalır, mikrofonuna dokunmaz.");
-        CurtainBox.Tag = L.T("Text on the card: Be right back", "Perdedeki yazı: Birazdan döneceğim");
-        HotkeysSwitch.Content = L.T("Shortcuts, even during a meeting", "Kısayollar (görüşme sırasında da)");
+        CurtainBox.Tag = L.T("Be right back", "Birazdan döneceğim");
+        CountdownLabel.Text = L.T("Countdown under the text", "Yazının altında geri sayım");
+        CountdownNote.Text = L.T("When the time is up only the text stays. The camera comes back when you press the button.",
+                                 "Süre bitince yalnızca yazı kalır. Kamera sen düğmeye basınca geri gelir.");
+        HotkeysSwitch.Content = L.T("Shortcuts", "Kısayollar");
+        HotkeysSwitch.Tag = L.T("They work during a meeting too.", "Görüşme sırasında da çalışır.");
+    }
+
+    DockPanel Step(int number, string text)
+    {
+        var badge = new Border
+        {
+            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Background = (Brush)FindResource("Raised"),
+            Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Top,
+            Child = new TextBlock
+            {
+                Text = number.ToString(), FontSize = 13, FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
+        DockPanel.SetDock(badge, Dock.Left);
+        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        row.Children.Add(badge);
+        row.Children.Add(new TextBlock { Text = text, FontSize = 15, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        return row;
     }
 
     void SetUpCamera()
@@ -635,7 +789,7 @@ public partial class MainWindow : Window
         var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         int on = 1;
         DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref on, sizeof(int));
-        int caption = 0x00121110; // COLORREF (BGR) of #101112, close to the window background
+        int caption = 0x0013100F; // COLORREF (BGR) of #0F1013, the window background
         DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR, Windows 11 */, ref caption, sizeof(int));
 
         _hotkeys = new Hotkeys(System.Windows.Interop.HwndSource.FromHwnd(hwnd));
@@ -647,6 +801,7 @@ public partial class MainWindow : Window
 
     void ShowProblem(string title, string hint)
     {
+        WaitingSteps.Visibility = Visibility.Collapsed;
         WaitingTitle.Text = title;
         WaitingHint.Text = hint;
         WaitingPanel.Visibility = Visibility.Visible;
@@ -659,17 +814,18 @@ public partial class MainWindow : Window
         if (phone is null)
         {
             _statsTimer.Stop();
+            _fps = 0;
+            _lastJpeg = null;
             ClearPreview();
-            DeviceValue.Text = ResolutionValue.Text = FpsValue.Text = "—";
             ShowProblem(L.T("Waiting for a phone", "Telefon bekleniyor"),
                         L.T("The phone disconnected. Tap Start on it again, or scan the QR code.",
                             "Telefonun bağlantısı koptu. Telefonda tekrar Başlat'a dokun ya da QR kodu okut."));
             return;
         }
 
-        DeviceValue.Text = $"{phone.Name} · {phone.Address}";
         ShowProblem(L.T($"{phone.Name} connected", $"{phone.Name} bağlandı"),
                     L.T("Waiting for video…", "Görüntü bekleniyor…"));
+        ShowLiveState();
         _statsTimer.Start();
     }
 
@@ -677,32 +833,32 @@ public partial class MainWindow : Window
     {
         _bitmap = null;
         PreviewImage.Source = null;
-        ResolutionValue.Text = "—";
-        LiveBadge.Visibility = Visibility.Collapsed;
         WaitingPanel.Visibility = Visibility.Visible;
+        ShowLiveState();
     }
 
     void ShowFrame(VideoFrame frame)
     {
         if (_phone is null && !_pump.Curtain) return; // late frame after a disconnect
+        if (_pump.Curtain && _shownSeconds != _pump.SecondsLeft) ShowLiveState();
 
         if (_bitmap is null || _bitmap.PixelWidth != frame.Width || _bitmap.PixelHeight != frame.Height)
         {
             _bitmap = new WriteableBitmap(frame.Width, frame.Height, 96, 96, PixelFormats.Bgra32, null);
             PreviewImage.Source = _bitmap;
-            ResolutionValue.Text = $"{frame.Width} × {frame.Height}";
+            ShowLiveState();
         }
 
         _bitmap.WritePixels(new Int32Rect(0, 0, frame.Width, frame.Height), frame.Pixels, frame.Stride, 0);
         WaitingPanel.Visibility = Visibility.Collapsed;
-        LiveBadge.Visibility = Visibility.Visible;
     }
 
     void UpdateStats()
     {
-        var (_, shown) = _pump.TakeCounts();
+        var (_, sent) = _pump.TakeCounts();
         if (_segmenter.State == SegmenterState.Ready) UpdateBackgroundStatus(); // refresh the ms reading
-        FpsValue.Text = shown.ToString();
+        _fps = sent;
+        ShowLiveState();
     }
 
     static BitmapImage MakeQrCode(string text)

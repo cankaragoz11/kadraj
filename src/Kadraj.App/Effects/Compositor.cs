@@ -150,7 +150,7 @@ public sealed unsafe class Compositor
             scaled.CopyPixels(new Int32Rect(cx, cy, cw, ch), (IntPtr)(p + offset), frame.Pixels.Length - offset, frame.Stride);
     }
 
-    static void Process(VideoFrame frame, ColorFilter filter, bool mirror, Overlay? overlay)
+    internal static void Process(VideoFrame frame, ColorFilter filter, bool mirror, Overlay? overlay)
     {
         if (!mirror && filter.IsIdentity && overlay is null) return;
 
