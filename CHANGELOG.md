@@ -2,6 +2,20 @@
 
 All notable changes to Kadraj are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **New window.** The long list of effects is now four short tabs: Connect, Backdrop, Look and Extras. Every background, filter and frame has a small picture of what it does; with a phone connected, filters and frames show your own picture. Sliders fill from the middle and show their value.
+- **One line under the preview** says whether you are live or hidden, from which phone, at what size and speed, next to **Hide me**.
+- **The page on the phone** matches the new window: bigger buttons with symbols, a Start button that is easier to read, and with the phone on its side the buttons sit next to the picture instead of taking its height.
+- The first screen explains connecting in three steps.
+- Colours have more contrast, every control shows keyboard focus, and the short transitions switch off when animations are off in Windows.
+- The FPS number counts the frames the meeting app gets, not the ones the preview had time to draw.
+
+### Added
+- **Countdown on the privacy curtain:** under "Be right back" the others can see how long you will be away (5, 10 or 15 minutes). When it runs out only the text stays; the camera never comes back by itself.
+- `KADRAJ_DATA` keeps settings, pairing key and model in another folder (for development).
+
 ## [1.3.0] - 2026-12-28
 
 ### Added

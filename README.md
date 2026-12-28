@@ -46,7 +46,7 @@ Your phone's camera is much better than the one in your laptop. Kadraj lets you 
 | Flashlight button on phones that have one | Falls back to the CPU when there's no suitable GPU | **Frames:** Minimal, Polaroid, Film, Neon, Viewfinder, or your own PNG |
 | Screen stays awake while streaming | Colour clean-up on hair edges | **Name tag** (name + title), mirror, fill or fit |
 | **Keep me in the middle:** the picture follows you when you move | Uses the same model, also with an upright phone | Zooms in gently and leaves room above your head |
-| **Hide me:** a "Be right back" card instead of your camera | Ctrl+Shift+F10 turns the blur on or off during a meeting | Ctrl+Shift+F9 hides you, Ctrl+Shift+F11 changes the filter |
+| **Hide me:** a "Be right back" card instead of your camera, with a countdown if you like | Ctrl+Shift+F10 turns the blur on or off during a meeting | Ctrl+Shift+F9 hides you, Ctrl+Shift+F11 changes the filter |
 
 <p align="center">
   <img src="docs/screenshots/backgrounds-en.png" width="820" alt="The same person with the original background, a blurred background, the studio backdrop and a mountain picture">
@@ -64,7 +64,7 @@ Your phone's camera is much better than the one in your laptop. Kadraj lets you 
 
 <table>
   <tr>
-    <td width="68%"><img src="docs/screenshots/effects-en.png" alt="Kadraj's Effects tab: a picture background, the Cinematic filter, a minimal frame and a name tag"></td>
+    <td width="68%"><img src="docs/screenshots/effects-en.png" alt="Kadraj's Look tab: the filters shown on your own picture, with a Northern lights background, a minimal frame and a name tag"></td>
     <td><img src="docs/screenshots/phone-en.png" alt="The phone page streaming the camera, with Stop, Flip and 720p buttons"></td>
   </tr>
   <tr>

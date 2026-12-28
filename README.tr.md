@@ -64,7 +64,7 @@ Telefonunun kamerası dizüstü bilgisayarınkinden çok daha iyi. Kadraj onu bi
 
 <table>
   <tr>
-    <td width="68%"><img src="docs/screenshots/effects-tr.png" alt="Kadraj'ın Efektler sekmesi: resimli arka plan, Sinematik filtre, zarif çerçeve ve isim etiketi"></td>
+    <td width="68%"><img src="docs/screenshots/effects-tr.png" alt="Kadraj'ın Görüntü sekmesi: filtreler kendi görüntünde; Kuzey ışıkları arka planı, zarif çerçeve ve isim etiketi"></td>
     <td><img src="docs/screenshots/phone-tr.png" alt="Kamerayı gönderen telefon sayfası; Durdur, Çevir ve 720p düğmeleri"></td>
   </tr>
   <tr>
