@@ -25,14 +25,14 @@ public sealed record EffectSettings
     public string? BackgroundImagePath { get; init; }
 
     public string CurtainText { get; init; } = ""; // empty: "Be right back" in the app's language
+    public int CurtainMinutes { get; init; }        // how long the card counts down; 0: no countdown
     public bool Hotkeys { get; init; } = true;
 
     public bool Mirror { get; init; }
     public bool AutoFrame { get; init; } // follow the person and keep them in the middle
     public bool Fill { get; init; } = true; // crop to fill the frame instead of adding black bars
 
-    static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kadraj");
+    static string Folder => AppFolder.Path;
     static string FilePath => Path.Combine(Folder, "effects.json");
     public static string CustomFrameCopy => Path.Combine(Folder, "custom-frame.png");
     public static string BackgroundCopy(string extension) => Path.Combine(Folder, "background" + extension.ToLowerInvariant());

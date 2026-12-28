@@ -12,28 +12,33 @@ namespace Kadraj.Effects;
 /// </summary>
 public sealed class CurtainCard
 {
-    (string Text, string Name, string Accent, int Width, int Height)? _key;
+    (string Text, string Name, string Accent, int? SecondsLeft, int Width, int Height)? _key;
     VideoFrame? _frame;
 
     /// <summary>
-    /// Must run on an STA thread. The frame stays the same object until the text or the size changes,
+    /// Must run on an STA thread. The frame stays the same object until the text, the time or the size changes,
     /// and is never drawn into again, so the preview may keep reading it.
     /// </summary>
-    public VideoFrame Get(EffectSettings s, int width, int height)
+    /// <param name="secondsLeft">Shown as 4:32 under the text; null or 0 shows no time.</param>
+    public VideoFrame Get(EffectSettings s, int width, int height, int? secondsLeft = null)
     {
         var text = s.CurtainText.Trim();
         if (text.Length == 0) text = L.T("Be right back", "Birazdan döneceğim");
         var name = s.ShowNameTag ? s.Name.Trim() : ""; // only a name the others already see
-        var key = (text, name, s.Accent, width, height);
+        if (secondsLeft <= 0) secondsLeft = null;
+        var key = (text, name, s.Accent, secondsLeft, width, height);
         if (_frame is null || _key != key)
         {
-            _frame = Render(text, name, OverlayRenderer.ParseColor(s.Accent), width, height);
+            _frame = Render(text, name, secondsLeft, OverlayRenderer.ParseColor(s.Accent), width, height);
             _key = key;
         }
         return _frame;
     }
 
-    static VideoFrame Render(string text, string name, Color accent, int w, int h)
+    /// <summary>272 seconds as 4:32.</summary>
+    public static string Clock(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
+
+    static VideoFrame Render(string text, string name, int? secondsLeft, Color accent, int w, int h)
     {
         double u = Math.Min(w / 1.6, h) / 100.0; // also fits narrow, portrait-like sizes
         var visual = new DrawingVisual();
@@ -44,12 +49,20 @@ public sealed class CurtainCard
             var title = Line(text, 7.5 * u, FontWeights.SemiBold, Colors.White, w * 0.84, 2);
             var who = name.Length == 0 ? null : Line(name, 4 * u, FontWeights.Normal, Color.FromRgb(0x9A, 0x9E, 0xA7), w * 0.84, 1);
 
-            double bar = 0.9 * u, gap = 5 * u, whoGap = 2 * u;
-            double y = (h - (bar + gap + title.Height + (who is null ? 0 : whoGap + who.Height))) / 2;
+            var time = secondsLeft is { } left ? Line(Clock(left), 13 * u, FontWeights.SemiBold, Colors.White, w * 0.84, 1) : null;
+
+            double bar = 0.9 * u, gap = 5 * u, whoGap = 2 * u, timeGap = 1 * u;
+            double y = (h - (bar + gap + title.Height + (time is null ? 0 : timeGap + time.Height) + (who is null ? 0 : whoGap + who.Height))) / 2;
             dc.DrawRoundedRectangle(new SolidColorBrush(accent), null, new Rect((w - 14 * u) / 2, y, 14 * u, bar), bar / 2, bar / 2);
             y += bar + gap;
             dc.DrawText(title, new Point(w * 0.08, y));
-            if (who is not null) dc.DrawText(who, new Point(w * 0.08, y + title.Height + whoGap));
+            y += title.Height;
+            if (time is not null)
+            {
+                dc.DrawText(time, new Point(w * 0.08, y + timeGap));
+                y += timeGap + time.Height;
+            }
+            if (who is not null) dc.DrawText(who, new Point(w * 0.08, y + whoGap));
         }
 
         var target = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);

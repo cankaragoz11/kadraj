@@ -53,9 +53,10 @@ public sealed class FramePump : IDisposable
     byte[]? _pending;
     readonly CurtainCard _card = new();
     volatile bool _curtain;
+    long _countdownEnd; // Environment.TickCount64; 0: no countdown
     volatile bool _disposed;
     int _received;
-    int _shown;
+    int _sent;
 
     /// <param name="show">Runs on the UI thread with the composed frame; copy it before returning.</param>
     public FramePump(Dispatcher ui, Compositor compositor, IFrameOutput output, Action<VideoFrame> show)
@@ -84,6 +85,17 @@ public sealed class FramePump : IDisposable
         }
     }
 
+    /// <summary>
+    /// Starts the clock on the card; zero or less takes it away. When it runs out only the text stays:
+    /// the camera never comes back by itself.
+    /// </summary>
+    public void CountDown(TimeSpan time) =>
+        Interlocked.Exchange(ref _countdownEnd, time > TimeSpan.Zero ? Environment.TickCount64 + (long)time.TotalMilliseconds : 0);
+
+    /// <summary>Seconds left on the clock, or null when there is none or it ran out.</summary>
+    public int? SecondsLeft =>
+        Interlocked.Read(ref _countdownEnd) is > 0 and var end && end - Environment.TickCount64 is > 0 and var left ? (int)((left + 999) / 1000) : null;
+
     public void Submit(byte[] jpeg)
     {
         Interlocked.Increment(ref _received);
@@ -91,9 +103,9 @@ public sealed class FramePump : IDisposable
         _frameArrived.Set();
     }
 
-    /// <summary>Frames received and shown since the last call.</summary>
-    public (int Received, int Shown) TakeCounts() =>
-        (Interlocked.Exchange(ref _received, 0), Interlocked.Exchange(ref _shown, 0));
+    /// <summary>Frames received and sent on since the last call. The preview may show fewer: the UI skips some when it is busy.</summary>
+    public (int Received, int Sent) TakeCounts() =>
+        (Interlocked.Exchange(ref _received, 0), Interlocked.Exchange(ref _sent, 0));
 
     void Run()
     {
@@ -108,7 +120,7 @@ public sealed class FramePump : IDisposable
             VideoFrame frame;
             if (curtain)
             {
-                frame = _card.Get(_compositor.Settings, width, height);
+                frame = _card.Get(_compositor.Settings, width, height, SecondsLeft);
             }
             else
             {
@@ -117,6 +129,7 @@ public sealed class FramePump : IDisposable
                 if (_curtain) continue; // closed while this one was being composed: it must not go out
             }
             _output.Write(frame);
+            Interlocked.Increment(ref _sent);
 
             if (!_uiIdle.IsSet) continue;     // the UI is still drawing the previous preview frame
             if (!curtain) _compositor.Flip(); // the UI keeps this buffer; compose the next one elsewhere
@@ -126,7 +139,6 @@ public sealed class FramePump : IDisposable
                 try
                 {
                     _show(frame);
-                    Interlocked.Increment(ref _shown);
                 }
                 finally
                 {
@@ -136,7 +148,7 @@ public sealed class FramePump : IDisposable
         }
     }
 
-    static BitmapSource? Decode(byte[] jpeg)
+    internal static BitmapSource? Decode(byte[] jpeg)
     {
         try
         {

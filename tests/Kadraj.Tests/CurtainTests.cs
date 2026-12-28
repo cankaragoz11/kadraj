@@ -73,6 +73,24 @@ public class CurtainCardTests
         Assert.NotSame(first, card.Get(new EffectSettings { CurtainText = "Lunch" }, 640, 360));
         Assert.NotSame(first, card.Get(new EffectSettings(), 1280, 720));
     });
+
+    [Theory]
+    [InlineData(272, "4:32")]
+    [InlineData(900, "15:00")]
+    [InlineData(9, "0:09")]
+    public void The_clock_reads_like_a_clock(int seconds, string text) => Assert.Equal(text, CurtainCard.Clock(seconds));
+
+    [Fact]
+    public void The_countdown_is_drawn_once_a_second_and_goes_away_at_zero() => Sta.Run(() =>
+    {
+        var card = new CurtainCard();
+        int plain = BrightPixels(card.Get(new EffectSettings(), 640, 360));
+        var five = card.Get(new EffectSettings(), 640, 360, 300);
+        Assert.True(BrightPixels(five) > plain);
+        Assert.Same(five, card.Get(new EffectSettings(), 640, 360, 300));
+        Assert.NotSame(five, card.Get(new EffectSettings(), 640, 360, 299));
+        Assert.Equal(plain, BrightPixels(card.Get(new EffectSettings(), 640, 360, 0)));
+    });
 }
 
 public sealed class CurtainPumpTests : IDisposable
@@ -127,6 +145,18 @@ public sealed class CurtainPumpTests : IDisposable
 
         _pump.Curtain = false;
         Until(() => _output.Camera.Contains(true), () => _pump.Submit(_red));
+    }
+
+    [Fact]
+    public void The_camera_stays_hidden_when_the_countdown_runs_out()
+    {
+        _pump.CountDown(TimeSpan.FromMilliseconds(300));
+        Assert.Equal(1, _pump.SecondsLeft);
+        _pump.Curtain = true;
+        Until(() => _pump.SecondsLeft is null, () => _pump.Submit(_red));
+        _output.Camera.Clear();
+        Until(() => _output.Camera.Count >= 10, () => _pump.Submit(_red));
+        Assert.DoesNotContain(true, _output.Camera);
     }
 
     [Fact]
