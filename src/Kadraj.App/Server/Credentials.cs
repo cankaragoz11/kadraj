@@ -14,8 +14,7 @@ namespace Kadraj.Server;
 /// </summary>
 public static class Credentials
 {
-    static readonly string Folder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kadraj");
+    static string Folder => AppFolder.Path;
 
     static readonly byte[] Entropy = "Kadraj credentials v1"u8.ToArray();
 

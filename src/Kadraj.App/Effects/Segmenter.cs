@@ -23,8 +23,7 @@ public sealed class Segmenter : IDisposable
 {
     const string ModelUrl = "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx";
     const string ModelSha256 = "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828";
-    static readonly string ModelPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kadraj", "models", "rvm_mobilenetv3.onnx");
+    static readonly string ModelPath = AppFolder.File("models", "rvm_mobilenetv3.onnx");
 
     readonly object _gate = new();
     readonly AutoResetEvent _frameReady = new(false);
